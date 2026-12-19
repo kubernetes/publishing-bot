@@ -16,7 +16,27 @@ limitations under the License.
 
 package config
 
-import "testing"
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"testing"
+)
+
+func TestReadFromURLRejectsUntrustedTLSCertificate(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("rules: []"))
+	}))
+	defer server.Close()
+
+	ruleURL, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readFromURL(ruleURL); err == nil {
+		t.Fatal("readFromURL accepted a TLS certificate from an untrusted issuer")
+	}
+}
 
 func TestValidateGoVersion(t *testing.T) {
 	tests := []struct {
