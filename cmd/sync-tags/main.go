@@ -441,12 +441,19 @@ func tagExists(tag string) bool {
 }
 
 func fetchTags(r *gogit.Repository, remote string) error {
-	err := r.Fetch(&gogit.FetchOptions{
+	opts := &gogit.FetchOptions{
 		RemoteName: remote,
 		RefSpecs:   []config.RefSpec{config.RefSpec(fmt.Sprintf("+refs/tags/*:refs/tags/%s/*", remote))},
 		Progress:   sideband.Progress(os.Stderr),
 		Tags:       gogit.NoTags,
-	})
+	}
+	err := r.Fetch(opts)
+	// One failed connection must not fail the complete publishing run.
+	for retries := 3; retries > 0 && err != nil && !errors.Is(err, gogit.NoErrAlreadyUpToDate); retries-- {
+		glog.Warningf("Failed to fetch tags for %q, trying again in 10s: %v", remote, err)
+		time.Sleep(10 * time.Second)
+		err = r.Fetch(opts)
+	}
 	if errors.Is(err, gogit.NoErrAlreadyUpToDate) {
 		return nil
 	}
